@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Christmas Tree 2026</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #050608;
+      color: #d8dee9;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud {
+      position: fixed;
+      left: 14px;
+      bottom: 14px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: rgba(216, 222, 233, 0.78);
+      pointer-events: none;
+      text-shadow: 0 0 8px rgba(0, 0, 0, 0.9);
+      background: rgba(5, 6, 8, 0.55);
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .hud .title {
+      color: #ffd866;
+      letter-spacing: 0.08em;
+      font-weight: 600;
+    }
+    .hint {
+      position: fixed;
+      right: 14px;
+      bottom: 14px;
+      font-size: 11px;
+      color: rgba(216, 222, 233, 0.45);
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div class="hud">
+    <div class="title">2026 · CHRISTMAS TREE</div>
+    <div>rotation <span id="rot">0.00</span>° &nbsp;&nbsp; lights <span id="lights">170</span></div>
+    <div>letters <span id="letters">0</span></div>
+  </div>
+  <div class="hint">dokun / sürükle</div>
+
+  <script>
+    const canvas = document.getElementById('scene');
+    const ctx = canvas.getContext('2d');
+    const rotEl = document.getElementById('rot');
+    const lightsEl = document.getElementById('lights');
+    const lettersEl = document.getElementById('letters');
+
+    let W = 0, H = 0, dpr = 1;
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    const TREE_CHARS = ['#', '%', '*', '+', '=', ':', '.', 'x', 'o', 'a'];
+    const points = [];
+
+    // 1) Ağaç dalları (3D koni + katmanlı dal dalgaları)
+    const LAYERS = 42;
+    for (let i = 0; i < LAYERS; i++) {
+      const t = i / (LAYERS - 1); // 0 = tepe, 1 = alt
+      const y = -1.65 + t * 2.55;
+      const layerWave = 1 + 0.18 * Math.sin(t * Math.PI * 10);
+      const maxR = (0.04 + Math.pow(t, 1.05) * 1.18) * layerWave;
+      const count = Math.floor(14 + t * 95);
+
+      for (let j = 0; j < count; j++) {
+        const angle = (j / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+        const r = maxR * (0.45 + 0.55 * Math.pow(Math.random(), 0.45));
+        const x = Math.cos(angle) * r;
+        const z = Math.sin(angle) * r;
+        const dy = y + (Math.random() - 0.5) * 0.06;
+
+        // Kar dokusu (dış uçlarda bazı noktalar beyaz/buz rengi)
+        const isSnowTip = r > maxR * 0.84 && Math.random() < 0.18;
+        let color, ch;
+        if (isSnowTip) {
+          color = `rgb(${215 + Math.random()*35|0}, ${225 + Math.random()*30|0}, 255)`;
+          ch = Math.random() < 0.5 ? '*' : '.';
+        } else {
+          const g = Math.floor(105 + t * 40 + (r / maxR) * 85 + Math.random() * 25);
+          const rb = Math.floor(20 + (r / maxR) * 35);
+          color = `rgb(${rb}, ${Math.min(255, g)}, ${rb + 18})`;
+          ch = TREE_CHARS[(Math.random() * TREE_CHARS.length) | 0];
+        }
+        points.push({ x, y: dy, z, ch, color, type: 'tree', size: 1 });
+      }
+    }
+
+    // 2) Gövde
+    for (let y = 0.9; y < 1.28; y += 0.055) {
+      for (let j = 0; j < 26; j++) {
+        const angle = (j / 26) * Math.PI * 2;
+        const r = 0.14 + Math.random() * 0.04;
+        points.push({
+          x: Math.cos(angle) * r,
+          y,
+          z: Math.sin(angle) * r,
+          ch: '#',
+          color: `rgb(${115 + Math.random()*25|0}, ${68 + Math.random()*20|0}, 42)`,
+          type: 'trunk',
+          size: 1
+        });
+      }
+    }
+
+    // 3) Ağaç ışıkları (170 adet)
+    const LIGHT_COUNT = 170;
+    const lightPalette = [
+      [255, 72, 72],   // kırmızı
+      [255, 214, 90],  // altın
+      [255, 160, 60],  // sıcak turuncu
+      [220, 240, 255], // soğuk beyaz
+    ];
+    for (let i = 0; i < LIGHT_COUNT; i++) {
+      const t = Math.pow(Math.random(), 0.72);
+      const y = -1.52 + t * 2.38;
+      const maxR = (0.06 + Math.pow(t, 1.05) * 1.18) * (1 + 0.18 * Math.sin(t * Math.PI * 10));
+      const angle = Math.random() * Math.PI * 2;
+      const r = maxR * (0.86 + Math.random() * 0.18);
+      const c = lightPalette[(Math.random() * lightPalette.length) | 0];
+      points.push({
+        x: Math.cos(angle) * r,
+        y,
+        z: Math.sin(angle) * r,
+        ch: Math.random() < 0.5 ? '●' : '*',
+        baseColor: c,
+        phase: Math.random() * Math.PI * 2,
+        speed: 1.5 + Math.random() * 2.8,
+        type: 'light',
+        size: 1.15
+      });
+    }
+
+    // 4) Hediye paketleri (ağacın dibinde)
+    function addGift(cx, cz, sx, sy, sz, colorMain, colorRibbon) {
+      const step = 0.075;
+      for (let x = -sx; x <= sx; x += step) {
+        for (let y = 0; y <= sy; y += step) {
+          for (let z = -sz; z <= sz; z += step) {
+            const onSurface = Math.abs(Math.abs(x) - sx) < step * 0.6 ||
+                              Math.abs(Math.abs(z) - sz) < step * 0.6 ||
+                              Math.abs(y - sy) < step * 0.6;
+            if (!onSurface) continue;
+            const isRibbon = Math.abs(x) < 0.045 || Math.abs(z) < 0.045;
+            points.push({
+              x: cx + x,
+              y: 1.24 - y,
+              z: cz + z,
+              ch: isRibbon ? '+' : 'x',
+              color: isRibbon ? colorRibbon : colorMain,
+              type: 'gift',
+              size: 1
+            });
+          }
+        }
+      }
+    }
+    addGift(-0.55, 0.35, 0.22, 0.26, 0.22, '#c0392b', '#ffd866');
+    addGift(0.58, 0.28, 0.24, 0.22, 0.2, '#2980b9', '#ecf0f1');
+    addGift(0.18, -0.58, 0.2, 0.3, 0.2, '#d4ac0d', '#c0392b');
+    addGift(-0.42, -0.45, 0.18, 0.2, 0.18, '#8e44ad', '#ffd866');
+
+    // 5) Zemin kar noktaları
+    for (let i = 0; i < 420; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const r = 0.25 + Math.pow(Math.random(), 0.7) * 2.1;
+      points.push({
+        x: Math.cos(angle) * r,
+        y: 1.26,
+        z: Math.sin(angle) * r,
+        ch: Math.random() < 0.35 ? '+' : '.',
+        color: `rgba(180, 198, 225, ${(0.25 + 0.45 * (1 - r / 2.4)).toFixed(2)})`,
+        type: 'floor',
+        size: 0.9
+      });
+    }
+
+    // 6) Yağan kar taneleri (2D arka plan/ön plan)
+    const snow = Array.from({ length: 130 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      r: 0.8 + Math.random() * 1.9,
+      vy: 0.0007 + Math.random() * 0.0018,
+      vx: (Math.random() - 0.5) * 0.0006,
+      alpha: 0.25 + Math.random() * 0.65
+    }));
+
+    lightsEl.textContent = LIGHT_COUNT;
+    lettersEl.textContent = points.length.toLocaleString('en-US');
+
+    let angleY = 0;
+    let dragging = false;
+    let lastX = 0;
+    let vel = 0.0065;
+
+    window.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      lastX = e.clientX;
+      angleY += dx * 0.008;
+      vel = dx * 0.0012;
+    });
+    window.addEventListener('pointerup', () => { dragging = false; });
+
+    function drawStar(cx, cy, scale, time) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      const pulse = 0.9 + 0.14 * Math.sin(time * 3.5);
+      ctx.fillStyle = '#ffe066';
+      ctx.shadowColor = '#ffd43b';
+      ctx.shadowBlur = 18 * pulse;
+      ctx.font = `bold ${Math.round(scale * 0.12)}px ui-monospace, monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('✦', 0, 0);
+
+      // İnce ışınlar
+      ctx.strokeStyle = 'rgba(255, 224, 102, 0.55)';
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + time * 0.2;
+        const r1 = scale * 0.06;
+        const r2 = scale * (i % 2 === 0 ? 0.19 : 0.12) * pulse;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+        ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function render(now) {
+      const t = now * 0.001;
+      ctx.fillStyle = '#050608';
+      ctx.fillRect(0, 0, W, H);
+
+      // Kar yağışı
+      for (const s of snow) {
+        s.y += s.vy;
+        s.x += s.vx + Math.sin(t + s.y * 10) * 0.00018;
+        if (s.y > 1.02) { s.y = -0.02; s.x = Math.random(); }
+        if (s.x < -0.02) s.x = 1.02;
+        if (s.x > 1.02) s.x = -0.02;
+        ctx.fillStyle = `rgba(226, 236, 255, ${s.alpha})`;
+        ctx.beginPath();
+        ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      if (!dragging) {
+        angleY += vel;
+        vel += (0.0065 - vel) * 0.02;
+      }
+      const deg = (((angleY * 180) / Math.PI) % 360 + 360) % 360;
+      rotEl.textContent = deg.toFixed(2);
+
+      const cosA = Math.cos(angleY);
+      const sinA = Math.sin(angleY);
+      const scale = Math.min(W, H) * 0.34;
+      const cx = W * 0.5;
+      const cy = H * 0.54;
+      const camZ = 4.2;
+
+      const projected = [];
+      for (let i = 0; i < points.length; i++) {
+        const p = points[i];
+        const rx = p.x * cosA - p.z * sinA;
+        const rz = p.x * sinA + p.z * cosA;
+        const dist = camZ + rz;
+        if (dist <= 0.3) continue;
+        const fov = 2.6 / dist;
+        projected.push({
+          sx: cx + rx * scale * fov,
+          sy: cy + p.y * scale * fov,
+          depth: rz,
+          fov,
+          p
+        });
+      }
+
+      // Derinliğe göre sırala (arkadan öne)
+      projected.sort((a, b) => b.depth - a.depth);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      for (let i = 0; i < projected.length; i++) {
+        const { sx, sy, fov, p } = projected[i];
+        const fontSize = Math.max(7, Math.round(12 * fov * p.size));
+        ctx.font = `${p.type === 'light' ? 'bold ' : ''}${fontSize}px ui-monospace, monospace`;
+
+        if (p.type === 'light') {
+          const twinkle = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * p.speed + p.phase));
+          const [r, g, b] = p.baseColor;
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${twinkle.toFixed(2)})`;
+          ctx.shadowColor = `rgb(${r}, ${g}, ${b})`;
+          ctx.shadowBlur = twinkle > 0.72 ? 12 : 4;
+          ctx.fillText(p.ch, sx, sy);
+          ctx.shadowBlur = 0;
+        } else {
+          ctx.fillStyle = p.color;
+          ctx.fillText(p.ch, sx, sy);
+        }
+      }
+
+      // Tepe yıldızı
+      const starFov = 2.6 / camZ;
+      drawStar(cx, cy + (-1.78) * scale * starFov, scale, t);
+
+      requestAnimationFrame(render);
+    }
+
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
